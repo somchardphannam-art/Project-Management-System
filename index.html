@@ -153,7 +153,7 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <button data-view="data"><span class="nav-icon">⇅</span>Data Management</button>
   <button data-view="settings"><span class="nav-icon">⚙</span>Settings</button>
  </nav>
- <div class="sidebar-bottom">V1.1.9 · Foundation Build<br>Developed by Somchard</div>
+ <div class="sidebar-bottom">V1.1.10 · Foundation Build<br>Developed by Somchard</div>
 </aside>
 <main class="main">
  <header class="topbar">
@@ -207,9 +207,9 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <section class="view" id="view-settings">
    <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Personalize your project management workspace.</p></div></div>
    <div class="panel"><div class="panel-head"><div><h2>Appearance</h2><div class="panel-sub">Choose the theme that feels comfortable for your work.</div></div></div><div class="settings-grid" id="themeOptions"></div></div>
-   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.9</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
+   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.10</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
   </section>
-  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.9 · DEVELOPED BY SOMCHARD</div>
+  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.10 · DEVELOPED BY SOMCHARD</div>
  </div>
 </main>
 </div>
@@ -289,25 +289,52 @@ function writeLocalProjects(list){
  localStorage.setItem(LOCAL_KEY,JSON.stringify(list));
 }
 async function getAll(){
- // Local Storage is the primary source for file:// usage; IndexedDB is a secondary mirror.
  const localRecords=readLocalProjects();
- try{
-  const idbRecords=await new Promise((resolve,reject)=>{
-   const request=db.transaction(STORE,'readonly').objectStore(STORE).getAll();
-   request.onsuccess=()=>resolve(request.result||[]);
+ let idbRecords=[];
+ if(db){
+  idbRecords=await new Promise((resolve,reject)=>{
+   const transaction=db.transaction(STORE,'readonly');
+   const request=transaction.objectStore(STORE).getAll();
+   request.onsuccess=()=>resolve(Array.isArray(request.result)?request.result:[]);
    request.onerror=()=>reject(request.error||new Error('IndexedDB read failed'));
+   transaction.onabort=()=>reject(transaction.error||new Error('IndexedDB transaction aborted'));
   });
-  const merged=new Map(localRecords.map(p=>[p.id,p]));
-  idbRecords.forEach(p=>{if(!merged.has(p.id))merged.set(p.id,p);});
-  const list=[...merged.values()];
-  try{writeLocalProjects(list);}catch(error){console.warn('Local backup refresh failed:',error);}
-  storageMode='Local Storage + IndexedDB';
-  return list;
- }catch(error){
-  storageMode='Local Storage (primary)';
-  console.warn('Using local project records; IndexedDB unavailable:',error);
+ }
+ // Recovery policy: if one store is empty, recover all records from the other.
+ if(localRecords.length===0 && idbRecords.length>0){
+  try{writeLocalProjects(idbRecords);}catch(error){console.warn('Recovered IndexedDB data but Local Storage mirror failed:',error);}
+  storageMode='Recovered from IndexedDB';
+  return idbRecords;
+ }
+ if(idbRecords.length===0 && localRecords.length>0){
+  if(db){
+   try{await putManyToIndexedDB(localRecords);}catch(error){console.warn('IndexedDB restore from Local Storage failed:',error);}
+  }
+  storageMode='Local Storage (recovered / primary)';
   return localRecords;
  }
+ // When both stores contain data, merge by ID and keep the most recently updated record.
+ const merged=new Map(localRecords.map(p=>[p.id,p]));
+ idbRecords.forEach(p=>{
+  const old=merged.get(p.id);
+  if(!old || (p.updatedAt||p.createdAt||'')>(old.updatedAt||old.createdAt||''))merged.set(p.id,p);
+ });
+ const list=[...merged.values()];
+ try{writeLocalProjects(list);}catch(error){console.warn('Local Storage sync failed:',error);}
+ if(db){try{await putManyToIndexedDB(list);}catch(error){console.warn('IndexedDB sync failed:',error);}}
+ storageMode='Local Storage + IndexedDB (reconciled)';
+ return list;
+}
+async function putManyToIndexedDB(records){
+ if(!db)return;
+ await new Promise((resolve,reject)=>{
+  const transaction=db.transaction(STORE,'readwrite');
+  const objectStore=transaction.objectStore(STORE);
+  records.forEach(record=>objectStore.put(record));
+  transaction.oncomplete=resolve;
+  transaction.onerror=()=>reject(transaction.error||new Error('IndexedDB sync failed'));
+  transaction.onabort=()=>reject(transaction.error||new Error('IndexedDB sync aborted'));
+ });
 }
 async function saveRecord(record){
  // Persist to local storage, verify round-trip, then mirror to IndexedDB if available.
@@ -494,7 +521,7 @@ async function handleProjectSubmit(e){
 }
 async function createFromTemplate(id){openTemplateSetup(id);}
 function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
-async function backup(){const payload={app:'IDEAS BEYOND LIMITS Project Management System',version:'1.1.9',schemaVersion:1,exportedAt:new Date().toISOString(),projects,theme:localStorage.getItem('ibl-pm-theme')||'light'};download(`project-management-backup-${today()}.json`,JSON.stringify(payload,null,2),'application/json');$('backupInfo').textContent=`Last exported: ${new Date().toLocaleString()} · ${projects.length} project(s)`;toast('Backup exported.');}
+async function backup(){const payload={app:'IDEAS BEYOND LIMITS Project Management System',version:'1.1.10',schemaVersion:1,exportedAt:new Date().toISOString(),projects,theme:localStorage.getItem('ibl-pm-theme')||'light'};download(`project-management-backup-${today()}.json`,JSON.stringify(payload,null,2),'application/json');$('backupInfo').textContent=`Last exported: ${new Date().toLocaleString()} · ${projects.length} project(s)`;toast('Backup exported.');}
 async function restore(){const f=$('restoreFile').files[0];if(!f){toast('Choose a JSON backup file first.');return;}try{const data=JSON.parse(await f.text());if(!data||!Array.isArray(data.projects))throw new Error('Invalid backup structure');if(!confirm(`Import ${data.projects.length} project(s)? Matching project IDs will be updated.`))return;for(const p of data.projects){if(!p.id||!p.name)continue;await saveRecord(p);}if(data.theme)setTheme(data.theme);await refresh();toast('Backup imported successfully.');}catch(err){alert('Import failed: '+err.message);}}
 function csvEscape(v){return '"'+String(v??'').replaceAll('"','""')+'"';}
 function exportCSV(){const cols=['id','name','category','manager','department','priority','status','health','startDate','endDate','budget','currency','progress','description'];const rows=[cols.join(','),...projects.map(p=>cols.map(c=>csvEscape(p[c])).join(','))];download(`project-portfolio-${today()}.csv`,'\ufeff'+rows.join('\n'),'text/csv;charset=utf-8');toast('Portfolio CSV exported.');}
@@ -519,7 +546,7 @@ async function runStorageDiagnostics(){
   try{await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly');const req=tx.objectStore(STORE).count();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});lines.push('IndexedDB read/count: PASS');}
   catch(error){lines.push('IndexedDB read/count: FAIL — '+error.name+': '+error.message);}
  }
- try{const saved=readLocalProjects();lines.push('Project backup key: '+(localStorage.getItem(LOCAL_KEY)!==null?'exists':'missing'));lines.push('Projects read from backup: '+saved.length);}
+ try{const saved=readLocalProjects();lines.push('Project backup key: '+(localStorage.getItem(LOCAL_KEY)!==null?'exists':'missing'));lines.push('Projects read from Local Storage: '+saved.length);if(db){const idbCount=await new Promise((resolve,reject)=>{const tr=db.transaction(STORE,'readonly');const rq=tr.objectStore(STORE).count();rq.onsuccess=()=>resolve(rq.result);rq.onerror=()=>reject(rq.error);});lines.push('Projects read from IndexedDB: '+idbCount);}}
  catch(error){lines.push('Project backup: FAIL — '+error.message);}
  lines.push('Current page: '+location.href);
  out.textContent=lines.join('\\n');
@@ -530,10 +557,22 @@ $('menuToggle').onclick=()=>$('sidebar').classList.toggle('open');
 $('projectForm').addEventListener('submit',handleProjectSubmit);
 
 async function init(){
- setTheme(localStorage.getItem('ibl-pm-theme')||'light');
- try{db=await openDB();}catch(error){db=null;storageMode='Local Storage (primary)';console.warn('IndexedDB unavailable; local storage will be used:',error);}
- try{projects=readLocalProjects();if(db){try{projects=await getAll();}catch(error){console.warn('Database load failed; showing local records:',error);projects=readLocalProjects();}}renderAll();}
- catch(error){console.error('App initialization error:',error);projects=[];renderAll();toast('App loaded with empty local project data.');}
+ try{
+  setTheme(localStorage.getItem('ibl-pm-theme')||'light');
+ }catch(error){console.warn('Theme storage unavailable:',error);}
+ try{db=await openDB();}catch(error){db=null;storageMode='Local Storage only';console.warn('IndexedDB unavailable:',error);}
+ try{
+  projects=await getAll();
+  // Verify startup state from the selected canonical/recovered source before first render.
+  if(!Array.isArray(projects))throw new Error('Project loader returned invalid data.');
+  renderAll();
+  if(projects.length>0)console.info('Startup load verified:',projects.length,'project(s).');
+ }catch(error){
+  console.error('Startup project loading failed:',error);
+  projects=readLocalProjects();
+  renderAll();
+  toast('Storage load issue: showing Local Storage records. Check Data Management diagnostics.');
+ }
 }
 init();
 </script>
