@@ -153,7 +153,7 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <button data-view="data"><span class="nav-icon">⇅</span>Data Management</button>
   <button data-view="settings"><span class="nav-icon">⚙</span>Settings</button>
  </nav>
- <div class="sidebar-bottom">V1.1.10 · Foundation Build<br>Developed by Somchard</div>
+ <div class="sidebar-bottom">V1.1.11 · Foundation Build<br>Developed by Somchard</div>
 </aside>
 <main class="main">
  <header class="topbar">
@@ -202,14 +202,14 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
     <div class="panel"><h2>Backup Data</h2><p class="subtitle" style="margin:8px 0 18px">Export all projects and settings to a JSON backup file.</p><button class="btn btn-primary" id="backupBtn">↓ Export Full Backup</button><p class="panel-sub" id="backupInfo" style="margin-top:12px">Local database is ready.</p></div>
     <div class="panel"><h2>Restore Data</h2><p class="subtitle" style="margin:8px 0 18px">Import a previously exported JSON backup. Existing records with matching IDs will be updated.</p><input type="file" id="restoreFile" accept=".json,application/json" class="field" style="width:100%"><button class="btn" id="restoreBtn" style="margin-top:10px">↑ Import Backup</button></div>
    </div>
-   <div class="panel" style="margin-top:16px"><h2>Storage Information</h2><p class="panel-sub">Storage is browser-local (Local Storage + IndexedDB) and tied to this browser origin. GitHub Pages provides a stable HTTPS origin, but it is not a shared cloud database. Use Export Full Backup regularly.</p><div id="storageInfo" style="margin-top:12px;font-size:12px;color:var(--muted)"></div><button class="btn" id="storageTestBtn" style="margin-top:12px">Run Storage Diagnostics</button><div id="storageTestResult" style="margin-top:10px;font-size:12px;white-space:pre-wrap;color:var(--muted)"></div></div>
+   <div class="panel" style="margin-top:16px"><h2>Storage Information</h2><p class="panel-sub">Storage is browser-local (Local Storage + IndexedDB) and tied to this browser origin. GitHub Pages provides a stable HTTPS origin, but it is not a shared cloud database. Use Export Full Backup regularly.</p><div id="storageInfo" style="margin-top:12px;font-size:12px;color:var(--muted)"></div><button class="btn" id="storageTestBtn" type="button" onclick="runStorageDiagnostics()" style="margin-top:12px">Run Storage Diagnostics</button><div id="storageTestResult" style="margin-top:10px;font-size:12px;white-space:pre-wrap;color:var(--muted)"></div></div>
   </section>
   <section class="view" id="view-settings">
    <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Personalize your project management workspace.</p></div></div>
    <div class="panel"><div class="panel-head"><div><h2>Appearance</h2><div class="panel-sub">Choose the theme that feels comfortable for your work.</div></div></div><div class="settings-grid" id="themeOptions"></div></div>
-   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.10</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
+   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.11</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
   </section>
-  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.10 · DEVELOPED BY SOMCHARD</div>
+  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.11 · DEVELOPED BY SOMCHARD</div>
  </div>
 </main>
 </div>
@@ -536,20 +536,46 @@ $('closeTemplateSetup').onclick=closeTemplateSetup;$('cancelTemplateSetup').oncl
 $('templateSetupModal').addEventListener('click',e=>{if(e.target===$('templateSetupModal'))closeTemplateSetup();});
 $('lifecycleProject').addEventListener('change',e=>{lifecycleProjectId=e.target.value;renderLifecycle();});
 async function runStorageDiagnostics(){
- const out=$('storageTestResult');const lines=[];
- const testKey='ibl_pm_storage_diagnostic_'+Date.now();
- try{localStorage.setItem(testKey,'write-test');lines.push('Local Storage write: PASS');lines.push('Local Storage read: '+(localStorage.getItem(testKey)==='write-test'?'PASS':'FAIL'));localStorage.removeItem(testKey);lines.push('Local Storage remove: PASS');}
- catch(error){lines.push('Local Storage: FAIL — '+error.name+': '+error.message);}
- if(typeof indexedDB==='undefined'){lines.push('IndexedDB: NOT AVAILABLE');}
- else if(!db){lines.push('IndexedDB: open failed / not initialized');}
- else{
-  try{await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly');const req=tx.objectStore(STORE).count();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});lines.push('IndexedDB read/count: PASS');}
-  catch(error){lines.push('IndexedDB read/count: FAIL — '+error.name+': '+error.message);}
- }
- try{const saved=readLocalProjects();lines.push('Project backup key: '+(localStorage.getItem(LOCAL_KEY)!==null?'exists':'missing'));lines.push('Projects read from Local Storage: '+saved.length);if(db){const idbCount=await new Promise((resolve,reject)=>{const tr=db.transaction(STORE,'readonly');const rq=tr.objectStore(STORE).count();rq.onsuccess=()=>resolve(rq.result);rq.onerror=()=>reject(rq.error);});lines.push('Projects read from IndexedDB: '+idbCount);}}
- catch(error){lines.push('Project backup: FAIL — '+error.message);}
- lines.push('Current page: '+location.href);
+ const out=$('storageTestResult'),btn=$('storageTestBtn');
+ if(!out){alert('Diagnostics output area is missing from this page.');return;}
+ out.textContent='Running diagnostics…';
+ if(btn){btn.disabled=true;btn.textContent='Checking storage…';}
+ const lines=[];
+ try{
+  lines.push('App memory: '+(Array.isArray(projects)?projects.length:'invalid')+' project(s)');
+  lines.push('Origin: '+location.origin);
+  lines.push('Page: '+location.href);
+  try{
+   const testKey='ibl_pm_storage_diagnostic_'+Date.now();
+   localStorage.setItem(testKey,'write-test');
+   lines.push('Local Storage write/read: '+(localStorage.getItem(testKey)==='write-test'?'PASS':'FAIL'));
+   localStorage.removeItem(testKey);
+   const raw=localStorage.getItem(LOCAL_KEY);
+   const localRecords=raw?JSON.parse(raw):[];
+   lines.push('Project key: '+LOCAL_KEY);
+   lines.push('Local Storage key: '+(raw===null?'missing':'exists'));
+   lines.push('Local Storage project count: '+(Array.isArray(localRecords)?localRecords.length:'invalid data'));
+   if(Array.isArray(localRecords))lines.push('Local Storage project names: '+(localRecords.map(p=>p.name||p.id).join(' | ')||'(none)'));
+  }catch(error){lines.push('Local Storage ERROR: '+error.name+' — '+error.message);}
+  if(typeof indexedDB==='undefined')lines.push('IndexedDB: unavailable');
+  else if(!db)lines.push('IndexedDB: available in browser, app connection not open');
+  else{
+   try{
+    const records=await new Promise((resolve,reject)=>{
+     const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();
+     req.onsuccess=()=>resolve(Array.isArray(req.result)?req.result:[]);
+     req.onerror=()=>reject(req.error||new Error('getAll request failed'));
+     tx.onabort=()=>reject(tx.error||new Error('transaction aborted'));
+    });
+    lines.push('IndexedDB database/store: '+DB_NAME+' / '+STORE);
+    lines.push('IndexedDB project count: '+records.length);
+    lines.push('IndexedDB project names: '+(records.map(p=>p.name||p.id).join(' | ')||'(none)'));
+   }catch(error){lines.push('IndexedDB ERROR: '+error.name+' — '+error.message);}
+  }
+  lines.push('Diagnostics completed at: '+new Date().toLocaleString());
+ }catch(error){lines.push('Diagnostics unexpected error: '+error.name+' — '+error.message);}
  out.textContent=lines.join('\\n');
+ if(btn){btn.disabled=false;btn.textContent='Run Storage Diagnostics';}
 }
 $('backupBtn').onclick=backup;$('restoreBtn').onclick=restore;$('exportReport').onclick=exportCSV;$('storageTestBtn').onclick=runStorageDiagnostics;
 $('menuToggle').onclick=()=>$('sidebar').classList.toggle('open');
