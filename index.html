@@ -130,6 +130,8 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
  .stats{gap:10px}.stat-card{padding:14px}.stat-value{font-size:24px}.settings-grid{grid-template-columns:1fr}
 }
 @media(max-width:460px){.form-grid{grid-template-columns:1fr}.form-group.full{grid-column:auto}.project-row{grid-template-columns:minmax(0,1fr) 72px}.project-row .health-col{display:none}.search{min-width:100%}}
+
+.version-stamp{display:flex;flex-direction:column;align-items:flex-end;gap:2px;line-height:1.2;font-size:10px;color:var(--muted);padding:4px 8px;white-space:nowrap}.version-stamp strong{font-size:12px;color:var(--text)}@media(max-width:650px){.version-stamp{font-size:8px;padding:2px 4px}.version-stamp strong{font-size:10px}.top-actions{gap:6px}}
 </style>
 </head>
 <body>
@@ -153,12 +155,12 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <button data-view="data"><span class="nav-icon">⇅</span>Data Management</button>
   <button data-view="settings"><span class="nav-icon">⚙</span>Settings</button>
  </nav>
- <div class="sidebar-bottom">V1.1.11 · Foundation Build<br>Developed by Somchard</div>
+ <div class="sidebar-bottom">V1.1.12 · Foundation Build<br>Developed by Somchard</div>
 </aside>
 <main class="main">
  <header class="topbar">
   <div class="top-left"><button class="icon-btn menu-toggle" id="menuToggle" aria-label="Open menu">☰</button><div><div class="crumb">IDEAS BEYOND LIMITS / <strong id="breadcrumb">DASHBOARD</strong></div></div></div>
-  <div class="top-actions"><button class="icon-btn" id="themeQuick" title="Switch theme">◐</button><button class="btn btn-primary" id="topNewProject">＋ New Project</button></div>
+  <div class="top-actions"><div class="version-stamp" title="Application build information"><strong>V1.1.12</strong><span>Updated: 2026-12-03</span><span>Developed by Somchard</span></div><button class="icon-btn" id="themeQuick" title="Switch theme">◐</button><button class="btn btn-primary" id="topNewProject">＋ New Project</button></div>
  </header>
  <div class="content">
   <section class="view active" id="view-dashboard">
@@ -207,9 +209,9 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <section class="view" id="view-settings">
    <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Personalize your project management workspace.</p></div></div>
    <div class="panel"><div class="panel-head"><div><h2>Appearance</h2><div class="panel-sub">Choose the theme that feels comfortable for your work.</div></div></div><div class="settings-grid" id="themeOptions"></div></div>
-   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.11</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
+   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.12</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
   </section>
-  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.11 · DEVELOPED BY SOMCHARD</div>
+  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.12 · DEVELOPED BY SOMCHARD</div>
  </div>
 </main>
 </div>
@@ -583,21 +585,49 @@ $('menuToggle').onclick=()=>$('sidebar').classList.toggle('open');
 $('projectForm').addEventListener('submit',handleProjectSubmit);
 
 async function init(){
+ try{setTheme(localStorage.getItem('ibl-pm-theme')||'light');}catch(error){console.warn('Theme storage unavailable:',error);}
+ // Render the canonical browser-local backup immediately; never start with an empty portfolio
+ // while waiting for IndexedDB to open.
  try{
-  setTheme(localStorage.getItem('ibl-pm-theme')||'light');
- }catch(error){console.warn('Theme storage unavailable:',error);}
- try{db=await openDB();}catch(error){db=null;storageMode='Local Storage only';console.warn('IndexedDB unavailable:',error);}
- try{
-  projects=await getAll();
-  // Verify startup state from the selected canonical/recovered source before first render.
-  if(!Array.isArray(projects))throw new Error('Project loader returned invalid data.');
-  renderAll();
-  if(projects.length>0)console.info('Startup load verified:',projects.length,'project(s).');
- }catch(error){
-  console.error('Startup project loading failed:',error);
   projects=readLocalProjects();
+  storageMode='Local Storage (startup source)';
   renderAll();
-  toast('Storage load issue: showing Local Storage records. Check Data Management diagnostics.');
+ }catch(error){
+  console.error('Local Storage startup load failed:',error);
+  projects=[];
+  renderAll();
+ }
+ // IndexedDB is a secondary mirror/recovery source. A failed open/read must not clear LS data.
+ try{
+  db=await openDB();
+  const idbRecords=await new Promise((resolve,reject)=>{
+   const transaction=db.transaction(STORE,'readonly');
+   const request=transaction.objectStore(STORE).getAll();
+   request.onsuccess=()=>resolve(Array.isArray(request.result)?request.result:[]);
+   request.onerror=()=>reject(request.error||new Error('IndexedDB read failed'));
+   transaction.onabort=()=>reject(transaction.error||new Error('IndexedDB transaction aborted'));
+  });
+  const localRecords=readLocalProjects();
+  if(localRecords.length===0 && idbRecords.length>0){
+   writeLocalProjects(idbRecords);
+   projects=idbRecords;
+   storageMode='Recovered from IndexedDB to Local Storage';
+  }else if(localRecords.length>0){
+   // Preserve Local Storage as the authoritative visible set; mirror it to IndexedDB.
+   try{await putManyToIndexedDB(localRecords);storageMode='Local Storage primary + IndexedDB mirror';}
+   catch(syncError){console.warn('IndexedDB mirror sync failed:',syncError);storageMode='Local Storage primary (IndexedDB sync failed)';}
+   projects=localRecords;
+  }else{
+   projects=[];
+   storageMode='Empty browser storage';
+  }
+  renderAll();
+  console.info('Startup storage verified. Projects:',projects.length,'IndexedDB records:',idbRecords.length);
+ }catch(error){
+  console.warn('IndexedDB startup issue; keeping Local Storage data:',error);
+  projects=readLocalProjects();
+  storageMode='Local Storage primary (IndexedDB unavailable/error)';
+  renderAll();
  }
 }
 init();
