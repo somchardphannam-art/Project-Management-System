@@ -140,11 +140,15 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
 
 @media(max-width:780px){.lifecycle-groups,.template-editor-groups{grid-template-columns:1fr}}
 
+/* V1.1.20: Hamburger works on desktop and mobile */
+.menu-toggle{display:grid}
+@media(min-width:781px){
+ body.sidebar-collapsed .sidebar{width:0;min-width:0;flex:0 0 0;padding:0;border:0;overflow:hidden;visibility:hidden}
+ body.sidebar-collapsed .main{flex:1;min-width:0}
+}
 @media(max-width:1100px){.project-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:780px){
- .sidebar{position:fixed;z-index:15;left:-270px;top:0;bottom:0;transition:.2s;box-shadow:var(--shadow)}/* V1.1.19 sidebar toggle: collapse navigation on desktop; slide open on small screens */
-@media(min-width:900px){body.sidebar-collapsed .sidebar{width:0;min-width:0;overflow:hidden;padding-left:0;padding-right:0;border-right:0}body.sidebar-collapsed .main{margin-left:0}}
-.sidebar.open{left:0}
+ .sidebar{position:fixed;z-index:15;left:-270px;top:0;bottom:0;transition:.2s;box-shadow:var(--shadow)}.sidebar.open{left:0}
  .menu-toggle{display:grid}.topbar{padding:0 16px}.content{padding:22px 16px}.dashboard-grid{grid-template-columns:1fr}
  .project-grid{grid-template-columns:1fr}.page-head{flex-direction:column}.head-actions{width:100%}.head-actions .btn{flex:1}
  .stats{gap:10px}.stat-card{padding:14px}.stat-value{font-size:24px}.settings-grid{grid-template-columns:1fr}
@@ -175,12 +179,12 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <button data-view="data"><span class="nav-icon">⇅</span>Data Management</button>
   <button data-view="settings"><span class="nav-icon">⚙</span>Settings</button>
  </nav>
- <div class="sidebar-bottom">V1.1.19 · Foundation Build<br>Developed by Somchard</div>
+ <div class="sidebar-bottom">V1.1.20 · Foundation Build<br>Developed by Somchard</div>
 </aside>
 <main class="main">
  <header class="topbar">
   <div class="top-left"><button class="icon-btn menu-toggle" id="menuToggle" aria-label="Open menu">☰</button><div><div class="crumb">IDEAS BEYOND LIMITS / <strong id="breadcrumb">DASHBOARD</strong></div></div></div>
-  <div class="top-actions"><div class="version-stamp" title="Application build information"><strong>V1.1.19</strong><span>Updated: 2026-12-04</span><span>Developed by Somchard</span></div><button class="icon-btn" id="themeQuick" title="Switch theme">◐</button><button class="btn btn-primary" id="topNewProject">＋ New Project</button></div>
+  <div class="top-actions"><div class="version-stamp" title="Application build information"><strong>V1.1.20</strong><span>Updated: 2026-12-04</span><span>Developed by Somchard</span></div><button class="icon-btn" id="themeQuick" title="Switch theme">◐</button><button class="btn btn-primary" id="topNewProject">＋ New Project</button></div>
  </header>
  <div class="content">
   <section class="view active" id="view-dashboard">
@@ -229,9 +233,9 @@ tr:last-child td{border-bottom:0}td strong{font-size:12px}
   <section class="view" id="view-settings">
    <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Personalize your project management workspace.</p></div></div>
    <div class="panel"><div class="panel-head"><div><h2>Appearance</h2><div class="panel-sub">Choose the theme that feels comfortable for your work.</div></div></div><div class="settings-grid" id="themeOptions"></div></div>
-   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.19 · Updated 2026-12-04</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
+   <div class="panel" style="margin-top:16px"><h2>Application Information</h2><div class="panel-sub" style="margin:8px 0 0">IDEAS BEYOND LIMITS · Project Management System · V1.1.20 · Updated 2026-12-04</div><div style="font-size:12px;color:var(--muted);margin-top:10px">Developed by Somchard</div></div>
   </section>
-  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.19 · DEVELOPED BY SOMCHARD</div>
+  <div class="footer">IDEAS BEYOND LIMITS · PROJECT MANAGEMENT SYSTEM · V1.1.20 · DEVELOPED BY SOMCHARD</div>
  </div>
 </main>
 </div>
@@ -335,7 +339,7 @@ function writeLocalProjects(list){
   showStorageError(detail);throw new Error(detail);
  }
 }
-// V1.1.19: Local Storage is the single source of truth for project records.
+// V1.1.20: Local Storage is the single source of truth for project records.
 // IndexedDB remains untouched as legacy data; it is deliberately not merged on startup,
 // save, or refresh because its stale/empty state caused inconsistent project counts.
 async function getAll(){
@@ -344,7 +348,7 @@ async function getAll(){
  return records;
 }
 async function putManyToIndexedDB(records){
- // Legacy compatibility stub. Project persistence no longer writes IndexedDB in V1.1.19.
+ // Legacy compatibility stub. Project persistence no longer writes IndexedDB in V1.1.20.
  return;
 }
 async function saveRecord(record){
@@ -549,7 +553,7 @@ async function handleProjectSubmit(e){
 }
 async function createFromTemplate(id){openTemplateSetup(id);}
 function download(name,content,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
-async function backup(){const payload={app:'IDEAS BEYOND LIMITS Project Management System',version:'1.1.19',schemaVersion:1,exportedAt:new Date().toISOString(),projects,theme:localStorage.getItem('ibl-pm-theme')||'light'};download(`project-management-backup-${today()}.json`,JSON.stringify(payload,null,2),'application/json');$('backupInfo').textContent=`Last exported: ${new Date().toLocaleString()} · ${projects.length} project(s)`;toast('Backup exported.');}
+async function backup(){const payload={app:'IDEAS BEYOND LIMITS Project Management System',version:'1.1.20',schemaVersion:1,exportedAt:new Date().toISOString(),projects,theme:localStorage.getItem('ibl-pm-theme')||'light'};download(`project-management-backup-${today()}.json`,JSON.stringify(payload,null,2),'application/json');$('backupInfo').textContent=`Last exported: ${new Date().toLocaleString()} · ${projects.length} project(s)`;toast('Backup exported.');}
 async function restore(){const f=$('restoreFile').files[0];if(!f){toast('Choose a JSON backup file first.');return;}try{const data=JSON.parse(await f.text());if(!data||!Array.isArray(data.projects))throw new Error('Invalid backup structure');if(!confirm(`Import ${data.projects.length} project(s)? Matching project IDs will be updated.`))return;for(const p of data.projects){if(!p.id||!p.name)continue;await saveRecord(p);}if(data.theme)setTheme(data.theme);await refresh();toast('Backup imported successfully.');}catch(err){alert('Import failed: '+err.message);}}
 function csvEscape(v){return '"'+String(v??'').replaceAll('"','""')+'"';}
 function exportCSV(){const cols=['id','name','category','manager','department','priority','status','health','startDate','endDate','budget','currency','progress','description'];const rows=[cols.join(','),...projects.map(p=>cols.map(c=>csvEscape(p[c])).join(','))];download(`project-portfolio-${today()}.csv`,'\ufeff'+rows.join('\n'),'text/csv;charset=utf-8');toast('Portfolio CSV exported.');}
@@ -586,7 +590,7 @@ async function runStorageDiagnostics(){
    if(Array.isArray(localRecords))lines.push('Local Storage project names: '+(localRecords.map(p=>p.name||p.id).join(' | ')||'(none)'));
   }catch(error){lines.push('Local Storage ERROR: '+error.name+' — '+error.message);}
   if(typeof indexedDB==='undefined')lines.push('IndexedDB: unavailable');
-  else if(!db)lines.push('IndexedDB: available but not used for project data in V1.1.19 (legacy store)');
+  else if(!db)lines.push('IndexedDB: available but not used for project data in V1.1.20 (legacy store)');
   else{
    try{
     const records=await new Promise((resolve,reject)=>{
@@ -607,8 +611,13 @@ async function runStorageDiagnostics(){
 }
 $('backupBtn').onclick=backup;$('restoreBtn').onclick=restore;$('exportReport').onclick=exportCSV;$('storageTestBtn').onclick=runStorageDiagnostics;
 $('menuToggle').onclick=()=>{
- if(window.matchMedia('(min-width:900px)').matches){document.body.classList.toggle('sidebar-collapsed');}
- else{$('sidebar').classList.toggle('open');}
+ const sidebar=$('sidebar');
+ if(window.matchMedia('(min-width:781px)').matches){
+  document.body.classList.toggle('sidebar-collapsed');
+  sidebar.classList.remove('open');
+ }else{
+  sidebar.classList.toggle('open');
+ }
 };
 // Explicitly bind the Save Project form submit handler.
 $('projectForm').addEventListener('submit',handleProjectSubmit);
@@ -621,7 +630,7 @@ async function init(){
   projects=loaded;
   storageMode='Local Storage (single source of truth)';
   renderAll();
-  console.info('V1.1.19 startup loaded projects from Local Storage:',projects.length);
+  console.info('V1.1.20 startup loaded projects from Local Storage:',projects.length);
  }catch(error){
   console.error('Project storage startup failed:',error);
   storageMode='Local Storage read error';
